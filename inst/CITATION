@@ -1,0 +1,16 @@
+citHeader("To cite the dosecurv R package, please use:")
+
+bibentry(
+  bibtype = "Manual",
+  title   = "dosecurv: Curvature-Aware Bayesian Dose Optimization",
+  author  = person("Siyi", "Chen"),
+  year    = "2026",
+  note    = "R package version 0.1.0",
+  url     = "https://github.com/chen-siyi7/dosecurv",
+  textVersion = paste(
+    "Chen, S. (2026).",
+    "dosecurv: Curvature-Aware Bayesian Dose Optimization.",
+    "R package version 0.1.0.",
+    "https://github.com/chen-siyi7/dosecurv"
+  )
+)
