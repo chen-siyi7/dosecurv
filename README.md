@@ -6,18 +6,6 @@ marginal-independence, and plug-in utility criteria under a Gaussian working
 model, together with posterior predictive admissibility gates and simulation
 tools.
 
-## Project status and scope
-
-This repository contains version 0.1.0 of the core R package accompanying the
-manuscript:
-
-> *A Local Curvature Diagnostic for Exploration in Utility-Based Dose
-> Optimization with Graded Toxicity and Efficacy* (SMMR submission, 2026).
-
-The package is not, by itself, the complete manuscript reproducibility archive.
-The exact application analyses, simulation settings, cached results, tables and
-document-build scripts are distributed separately with the submission archive.
-
 ## What the package provides
 
 - Joint (`eu_joint`), marginal-independence (`eu_marginal`), and plug-in
