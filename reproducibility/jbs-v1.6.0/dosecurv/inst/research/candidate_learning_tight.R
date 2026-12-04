@@ -1,0 +1,42 @@
+a5_tight_gate <- function(risks,gate,n_dose,pi_T,mode='strict',probe_min=3L,
+ probe_anchor=.5,probe_margin=.15,probe_gross=.5,probe_hard=.9,
+ candidate_futility=.65,first_cap=9L,first_hard=.70,first_gross=.50,second_hard=.60){
+ stopifnot(second_hard>.50,second_hard<=.70,probe_anchor<=.50)
+ out<-a4_candidate_gate(risks,gate,n_dose,pi_T,mode,probe_min,probe_anchor,probe_margin,
+  probe_gross,probe_hard,candidate_futility,first_cap,first_hard,first_gross)
+ if(out$exception=='second_cohort'){
+  j<-out$candidate;pass<-risks$p_tox_excess[j]<second_hard
+  out$checks['candidate_below_continuation_limit']<-unname(pass)
+  if(!pass){
+   stopifnot(risks$p_tox_excess[j]>=probe_anchor)
+   out$probe_eligible[j]<-FALSE
+   out$admissible<-out$ordinary_after_futility|out$probe_eligible
+   out$exception<-'second_rejected'
+  }
+ }
+ out
+}
+
+a5_tight_learning_backend <- function(prior,second_hard=.60,candidate_futility=.65,
+ first_cap=9L,first_hard=.70,first_gross=.50,...){
+ engine<-a4_candidate_learning_backend(prior,candidate_futility,first_cap,first_hard,first_gross,...)
+ state<-environment(engine$fit_laplace)$state
+ engine$.frontier_allocation_gate<-function(risks,gate,n_dose,pi_T,mode='strict',probe_min=6L,
+   probe_anchor=.2,probe_margin=.1,probe_gross=.5,probe_hard=.8){
+  state$floor_candidate<-NA_integer_
+  out<-a5_tight_gate(risks,gate,n_dose,pi_T,mode,probe_min,probe_anchor,probe_margin,
+   probe_gross,probe_hard,candidate_futility,first_cap,first_hard,first_gross,second_hard)
+  state$policy[[length(state$policy)+1L]]<-list(n=sum(n_dose),n_dose=n_dose,
+   baseline_admissible=gate$admissible,admissible=out$admissible,floor_changed=FALSE,
+   extra_second_cohort=out$exception=='second_cohort',first_continuation=out$exception=='first_dose',
+   exception=out$exception,candidate_activity_allowed=out$candidate_activity_allowed,
+   futility_vetoed=gate$admissible&!out$ordinary_after_futility)
+  out
+ }
+ old_run<-engine$run
+ engine$run<-function(...){
+  r<-old_run(...);r$settings$second_hard<-second_hard
+  r$settings$continuation_hard<-second_hard;r
+ }
+ engine
+}

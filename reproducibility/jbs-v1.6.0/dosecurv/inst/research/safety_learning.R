@@ -1,0 +1,41 @@
+a3_safety_learning_backend <- function(prior,...){
+ engine<-a3_trial_backend(prior,'two_cohorts',...)
+ state<-environment(engine$fit_laplace)$state
+ engine$.frontier_allocation_gate<-function(risks,gate,n_dose,pi_T,mode='strict',probe_min=6L,
+                      probe_anchor=.2,probe_margin=.1,probe_gross=.5,probe_hard=.8){
+  stopifnot(abs(probe_margin-.15)<1e-12)
+  J<-length(n_dose);gross<-risks$p_gross_35;state$floor_candidate<-NA_integer_
+  out<-list(admissible=gate$admissible,probe_eligible=rep(FALSE,J),candidate=NA_integer_,
+            anchor=NA_integer_,checks=NULL,p_gross_excess=gross)
+  h<-if(any(n_dose>0L))max(which(n_dose>0L))else 0L
+  if(mode!='strict'&&h>1L&&n_dose[h]>=3L&&n_dose[h]<6L&&!gate$admissible[h]){
+   checks<-c(second_cohort=TRUE,anchor_observed=n_dose[h-1L]>=probe_min,
+      anchor_safe=unname(risks$p_tox_excess[h-1L]<probe_anchor),
+      candidate_below_hard_limit=unname(risks$p_tox_excess[h]<min(.70,probe_hard)),
+      candidate_gross_risk_bounded=unname(gross[h]<min(.50,probe_gross)))
+   if(all(checks)){
+    out$probe_eligible[h]<-TRUE;out$candidate<-h;out$anchor<-h-1L;out$checks<-checks
+   }
+  }
+  if(mode!='strict'&&!any(out$probe_eligible)&&h>0L&&h<J){
+   j<-h+1L
+   checks<-c(first_cohort=TRUE,anchor_observed=n_dose[h]>=probe_min,
+      anchor_safe=unname(risks$p_tox_excess[h]<probe_anchor),
+      candidate_below_hard_limit=unname(risks$p_tox_excess[j]<probe_hard),
+      candidate_gross_risk_bounded=unname(gross[j]<probe_gross))
+   out$candidate<-j;out$anchor<-h;out$checks<-checks
+   out$probe_eligible[j]<-all(checks)
+  }
+  out$admissible<-gate$admissible|out$probe_eligible
+  state$policy[[length(state$policy)+1L]]<-list(n=sum(n_dose),baseline_admissible=gate$admissible,
+     admissible=out$admissible,floor_changed=FALSE,extra_second_cohort=any(out$probe_eligible&n_dose>0L))
+  out
+ }
+ old_run<-engine$run
+ engine$run<-function(...){
+  r<-old_run(...);r$settings$learning<-'safe_anchor_two'
+  r$settings$continuation_hard<-.70;r$settings$continuation_gross<-.50
+  r$settings$anchor_activity_required<-FALSE;r
+ }
+ engine
+}

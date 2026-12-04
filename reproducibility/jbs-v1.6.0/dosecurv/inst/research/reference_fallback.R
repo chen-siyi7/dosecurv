@@ -1,0 +1,50 @@
+a3_reference_fallback <- function(data,prior,native,model,theta_init=NULL){
+ J<-data$J;sd<-a3_marginal_stan_data(data,prior);H<-sd$H
+ if(is.null(theta_init)||length(theta_init)!=2L*J+3L)theta_init<-dosecurv:::.theta_default(J)
+ hyper_init<-a3_hyper(theta_init,J,H)
+ hyper_init[H+1L]<-log(max(sqrt(sd$residual_sse/max(sum(sd$nt)-H-1,1)),1e-4));hyper_init[H+2L]<-0
+ seed<-sample.int(2000000000L,1L)
+ attempts<-list()
+ for(attempt in 1:3){
+  init<-lapply(1:4,function(k)list(v=hyper_init+rnorm(length(hyper_init),sd=.05)))
+  fit<-suppressWarnings(rstan::sampling(model,data=sd,chains=4L,cores=1L,
+    iter=c(2000L,4000L,8000L)[attempt],warmup=c(1000L,2000L,4000L)[attempt],
+    seed=seed,init=init,pars='h',refresh=0L,
+    control=list(adapt_delta=c(.99,.995,.9995)[attempt],max_treedepth=15L,metric='dense_e')))
+  arr<-rstan::extract(fit,pars='h',permuted=FALSE,inc_warmup=FALSE)[,,seq_len(H+2L),drop=FALSE]
+  diag<-posterior::summarise_draws(posterior::as_draws_array(arr))
+  sp<-rstan::get_sampler_params(fit,inc_warmup=FALSE)
+  div<-sum(vapply(sp,function(a)sum(a[,'divergent__']),numeric(1)))
+  rhat<-max(diag$rhat);ess<-min(diag$ess_bulk)
+  attempts[[attempt]]<-data.frame(attempt=attempt,rhat=rhat,ess=ess,divergences=div,mcse=NA_real_)
+  if(div>0L||!is.finite(rhat)||rhat>=1.01||ess<400)next
+  reduced<-matrix(arr,ncol=H+2L)
+  hyper<-a3_expand_hyper(reduced,J,H,prior,draw_future=TRUE)
+  args<-a3_collapsed_args(data,prior)
+  evaluated<-do.call(native$a3_collapsed_eval,c(list(hyper=hyper),args,list(risks=TRUE)))
+  mcse<-max(vapply(c('p_excess','p_inactive','p_gross'),function(key){
+   max(vapply(seq_len(J),function(j){
+    a<-matrix(evaluated[[key]][,j],nrow=dim(arr)[1L],ncol=4L)
+    if(var(as.vector(a))<1e-16)0 else posterior::mcse_mean(a)
+   },numeric(1)))
+  },numeric(1)))
+  attempts[[attempt]]$mcse<-mcse
+  if(!is.finite(mcse)||mcse>=.02)next
+  risks<-lapply(evaluated[c('p_excess','p_inactive','p_gross','p_over','p_under')],colMeans)
+  point<-do.call(native$a3_collapsed_eval,c(list(hyper=matrix(colMeans(hyper),1L)),args,list(point=TRUE)))$samples[1L,]
+  ind<-seq.int(1L,nrow(reduced),length.out=min(10L,nrow(reduced)))
+  errors<-vapply(ind,function(i){
+   nt<-do.call(native$a3_collapsed_eval,c(list(hyper=matrix(hyper[i,],1L)),args))$log_target[1L]
+   h<-reduced[i,];lt<-h[H];le<-h[H+1L];rho<-tanh(h[H+2L]);lcond<-le+.5*log1p(-rho^2)
+   raw<-h;raw[H+1L]<-lcond;raw[H+2L]<-(rho*exp(le-lt)-sd$regression_center)*sd$regression_scale/exp(lcond)
+   jac<-lt-le+lcond-log(sd$regression_scale)
+   abs(nt+jac-rstan::log_prob(fit,upars=raw,adjust_transform=TRUE))
+  },numeric(1))
+  if(max(errors)>1e-6)stop('Marginal Stan/native target mismatch')
+  return(list(ok=TRUE,args=args,theta=point,
+   importance=list(samples=hyper,weights=rep(1/nrow(hyper),nrow(hyper)),risks=risks,
+     k=NA_real_,ess=ess,n=nrow(hyper),method='reference_mcmc',rhat=rhat,divergences=div,mcse=mcse,
+     target_error=max(errors))))
+ }
+ list(ok=FALSE,diagnostics=do.call(rbind,attempts))
+}
