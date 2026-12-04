@@ -1,97 +1,68 @@
-# dosecurv: Curvature-Aware Bayesian Dose Optimization
+# JBS reproduction code
 
-`dosecurv` is an R package for Bayesian phase I/II dose optimization with
-continuous toxicity and efficacy endpoints. It implements joint,
-marginal-independence, and plug-in utility criteria under a Gaussian working
-model, together with posterior predictive admissibility gates and simulation
-tools.
+Code for *The Value of Learning Which Doses Can Be Recommended*, version 1.6.0. The `dosecurv` directory contains the package source and trial routines used in the study.
 
-## What the package provides
+## Reproduce the manuscript displays
 
-- Joint (`eu_joint`), marginal-independence (`eu_marginal`), and plug-in
-  (`eu_plugin`) expected-utility criteria.
-- A monotone toxicity model and a second-order random-walk efficacy model.
-- Posterior predictive admissibility gates (`admissibility`).
-- Adaptive-trial simulation (`simulate_trial`) and operating-characteristic
-  summaries (`run_replicates`, `operating_characteristics`).
-- A simplified binary-endpoint BOIN12 comparator (`boin12_trial`).
-- Illustrative dose-response scenarios (`dosecurv_scenarios`).
-
-## Installation
-
-From GitHub:
-
-```r
-remotes::install_github("chen-siyi7/dosecurv")
-```
-
-From a local clone:
+Use the `analysis/results` directory from the separate JBS Data Files v1.6.0. Install R, Ghostscript, and the R packages `trialr` 0.1.6, `ggplot2`, `patchwork`, and `scales`. From the repository root, run the following with a new or empty output directory.
 
 ```sh
-R CMD INSTALL .
+Rscript --vanilla reproduce.R "/path/to/JBS Data Files/analysis/results" ../jbs-reproduced
 ```
 
-The manuscript reproducibility archive remains the authoritative source for
-the exact simulations and retrospective analyses reported in the paper.
+The runner writes the tables, numerical summaries, and five main figures to the output directory.
 
-## Quick start
+To reproduce the exposure comparisons and boundary resolution bounds, supply the root of the extracted Data Files.
 
-```r
-library(dosecurv)
-
-scen <- dosecurv_scenarios$S4b
-
-set.seed(20260515)
-result <- simulate_trial(scen, criterion = "joint")
-result$selected
-table(result$dose_history)
-
-designs <- c("joint", "marginal", "plugin")
-cells <- lapply(designs, function(d) {
-  run_replicates(scen, design = d, n_reps = 20L, seed_base = 1000L)
-})
-names(cells) <- designs
-sapply(cells, function(x) operating_characteristics(x, scen)$p_correct)
+```sh
+Rscript --vanilla analysis/exposure_and_resolution.R "/path/to/JBS Data Files" ../jbs-exposure
 ```
 
-## Decision criteria
+## Rerun the trial simulations
 
-For accumulated data \(\mathcal{D}_n\), the package implements:
+Use a scratch copy of the code alongside the saved results, protocol files, and frozen trial inputs in the extracted Data Files. The study guide in the Data Files lists the full dependencies and commands. To run the comparator and toxicity-gradient studies with the bundled code, set `data` to the absolute path of the extracted Data Files and run these commands from the repository root.
 
-| Criterion | Description | Uncertainty represented |
-|---|---|---|
-| `eu_joint` | Expected utility under the fitted joint outcome model | parameter, residual, and fitted dependence |
-| `eu_marginal` | The same integral with within-dose correlation set to zero at utility evaluation | parameter and residual, but not fitted residual dependence |
-| `eu_plugin` | Utility at fitted dose-response values | no posterior-predictive outcome integration |
-
-The joint-versus-marginal comparison changes the dependence assumption at the
-utility-integration step. The joint-versus-plug-in comparison changes both
-posterior-predictive integration and the reference fitted values, so it should
-not be interpreted as a pure one-factor experiment without additional care.
-
-## Inference and reproducibility notes
-
-The exported trial engine uses a Laplace approximation (`fit_laplace`,
-`sample_posterior`). Package-level scripts in `inst/scripts/` are retained as
-examples of the core API and historical simulation workflows. They are not the
-current SMMR manuscript build pipeline and do not, on their own, regenerate the
-revised submission.
-
-For the manuscript's exact analyses, use the package copy and the
-project-level instructions in the archived submission bundle. If the
-`revision/` directory is absent, the checkout is not the complete manuscript
-reproducibility artifact.
-
-## Development checks
-
-From the package directory:
-
-```r
-devtools::document()
-devtools::test()
-devtools::check()
+```sh
+data="/path/to/JBS Data Files"
+work="$(mktemp -d)"
+cp -R analysis dosecurv "$work/"
+cp -R "$data/analysis/results" "$work/analysis/"
+cp "$data"/analysis/*_protocol.txt "$work/analysis/"
+mkdir -p "$work/dosecurv/output_A1"
+rsync -a --exclude='/diagnostic_revision/sources/' "$data/dosecurv/output_A1/" "$work/dosecurv/output_A1/"
+cd "$work/dosecurv"
+Rscript --vanilla ../analysis/jbs_comparator_trials.R ../analysis "$work/comparator" 4
+Rscript --vanilla ../analysis/jbs_scope_trials.R ../analysis "$work/gradient" 8
 ```
 
-## License
+## Repository and citation
 
-MIT; see `LICENSE.md`.
+Cite this repository as Chen S. Code for *The Value of Learning Which Doses Can Be Recommended*. Version 1.6.0.
+
+## Source notices
+
+The `dosecurv` snapshot is by Siyi Chen. The bundled comparator functions come from [boinet 1.6.0](https://cran.r-project.org/package=boinet) by Yusuke Yamaguchi and Kentaro Takeda.
+
+### MIT License
+
+Copyright (c) 2026 Siyi Chen
+
+Copyright (c) 2022 boinet authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
